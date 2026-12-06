@@ -133,6 +133,8 @@ window.__ModuleLoader__.load({
 .gt-row-value{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;font-weight:500;flex:none}
 .gt-row-value.is-warn{color:var(--dsw-alias-state-warn-primary)}
 .gt-row-value.is-danger{color:var(--dsw-alias-state-error-primary)}
+.gt-row-temps{display:flex;align-items:baseline;gap:6px;flex:none}
+.gt-row-memtemp{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;font-weight:400}
 .gt-row-foot{display:flex;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-secondary);font-size:11px}
 .gt-panel-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;
   border-top:.5px solid var(--dsw-alias-border-l1);padding-top:8px}
@@ -171,6 +173,29 @@ window.__ModuleLoader__.load({
       if (temp >= 90) return 'danger';
       if (temp >= 80) return 'warn';
       return 'ok';
+    }
+
+    /**
+     * `used/total` VRAM text, in GiB from nvidia-smi's MiB values.
+     * @param used - Memory in use, MiB; null when the driver reports [N/A].
+     * @param total - Installed framebuffer, MiB.
+     * @returns Display text, or null when either value is unavailable.
+     */
+    function memoryText(used, total) {
+      if (used === null || used === undefined || total === null || total === undefined) return null;
+      if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return null;
+      return `${Number((used / 1024).toFixed(1))}/${Math.round(total / 1024)}G`;
+    }
+
+    /**
+     * One rounded numeric cell of the per-card meta line.
+     * @param value - Raw value from the Host snapshot.
+     * @param unit - Unit suffix rendered without a separating space.
+     * @returns `61W`-style text, or `?` when the value is unavailable.
+     */
+    function quantity(value, unit) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '?';
+      return `${Math.round(value)}${unit}`;
     }
 
     /**
@@ -363,7 +388,7 @@ window.__ModuleLoader__.load({
             { className: 'gt-fan-state' },
             fan === null
               ? translate('noFan')
-              : `${fan.rpm ?? '?'} RPM · ${fan.duty}% · ${fan.mode === 'auto' || !fan.manual ? translate('auto') : translate('manual')}`,
+              : `${quantity(fan.rpm, '')} RPM · ${quantity(fan.duty, '')}% · ${fan.mode === 'auto' || !fan.manual ? translate('auto') : translate('manual')}`,
           ),
         ),
         fan === null
@@ -430,10 +455,15 @@ window.__ModuleLoader__.load({
                 ? h('div', { className: 'gt-row-foot' }, h('span', { className: 'gt-error' }, translate('none')))
                 : gpus.map((gpu) => {
                     const gpuLevel = gpu.temp === null || gpu.temp === undefined ? 'ok' : levelOf(gpu.temp);
+                    const memory = memoryText(gpu.memUsed, gpu.memTotal);
+                    const memTemp = gpu.memTemp === null || gpu.memTemp === undefined ? null : Math.round(gpu.memTemp);
                     const meta = [];
-                    if (gpu.memTemp !== null && gpu.memTemp !== undefined) meta.push(`${translate('mem')} ${Math.round(gpu.memTemp)}°C`);
-                    meta.push(`${gpu.clock ?? '?'} MHz`);
-                    meta.push(`${gpu.power ?? '?'} W`);
+                    // The memory temperature sits beside the die temperature in
+                    // the row head, so this line carries the occupancy alone —
+                    // the label would repeat the head's.
+                    if (memory !== null) meta.push(memory);
+                    if (Number.isFinite(gpu.clock)) meta.push(quantity(gpu.clock, 'MHz'));
+                    if (Number.isFinite(gpu.power)) meta.push(quantity(gpu.power, 'W'));
                     meta.push(`Gen${gpu.gen ?? '?'} x${gpu.width ?? '?'}`);
                     return h(
                       'div',
@@ -444,8 +474,22 @@ window.__ModuleLoader__.load({
                         h('span', { className: 'gt-row-label' }, `GPU${gpu.index} · ${gpu.name}`),
                         h(
                           'span',
-                          { className: `gt-row-value${gpuLevel === 'ok' ? '' : ` is-${gpuLevel}`}` },
-                          gpu.temp === null || gpu.temp === undefined ? '—' : `${Math.round(gpu.temp)}°C`,
+                          { className: 'gt-row-temps' },
+                          h(
+                            'span',
+                            { className: `gt-row-value${gpuLevel === 'ok' ? '' : ` is-${gpuLevel}`}` },
+                            gpu.temp === null || gpu.temp === undefined ? '—' : `${Math.round(gpu.temp)}°C`,
+                          ),
+                          memTemp === null
+                            ? null
+                            : h(
+                                'span',
+                                {
+                                  className: 'gt-row-memtemp',
+                                  title: `${translate('mem')} ${memTemp}°C`,
+                                },
+                                `${memTemp}°C`,
+                              ),
                         ),
                       ),
                       h('div', { className: 'gt-row-foot' }, h('span', null, meta.join(' · '))),

@@ -29,6 +29,9 @@ const QUERY_FIELDS = [
   'power.draw',
   'pcie.link.gen.current',
   'pcie.link.width.current',
+  // Appended, so the indexes above stay stable for `parseQuery`.
+  'memory.used',
+  'memory.total',
 ];
 
 /** Required service: the HTTP carrier that serves the snapshot route. */
@@ -138,6 +141,8 @@ function parseQuery(stdout) {
       power: num(cells[4]),
       gen: num(cells[5]),
       width: num(cells[6]),
+      memUsed: num(cells[7]),
+      memTotal: num(cells[8]),
       memTemp: null,
     });
   }
