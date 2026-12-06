@@ -115,8 +115,13 @@ window.__ModuleLoader__.load({
 .gt-v.is-danger{color:var(--dsw-alias-state-error-primary)}
 .gt-count{color:var(--dsw-alias-label-tertiary);font-size:11px;margin-left:1px}
 .gt-panel{position:fixed;z-index:1100;box-sizing:border-box;padding:12px;border-radius:12px;
-  background:var(--dsw-alias-bg-overlay);border:.5px solid var(--dsw-alias-border-l1);
-  box-shadow:var(--dsw-elevation-panel,0 12px 32px rgba(0,0,0,.18));
+  /* Menu-surface material, same as the native popover cards (TaskMenu,
+     PickerPopover, CordisPanel): translucent fill + frosted backdrop, so the
+     panel picks up the colors behind it instead of reading as a flat gray
+     slab. --dsw-alias-bg-overlay is an opaque neutral and does not blur. */
+  background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);border:0;
+  --dsw-elevation-stroke-color:var(--dsw-alias-border-l1);
+  box-shadow:var(--dsw-elevation-prominent);
   color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;
   display:flex;flex-direction:column;gap:11px;overflow:auto}
 .gt-panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
