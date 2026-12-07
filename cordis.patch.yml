@@ -3,3 +3,19 @@
       name: '@local/gpu-temp'
       config:
         pollIntervalMs: 5000
+        timeoutMs: 8000
+        # Fan control: Linux uses sysfs + the gpu-fan-control daemon, Windows uses
+        # LibreHardwareMonitor's HTTP server. `auto` picks whichever the host has.
+        fanBackend: auto
+        lhmUrl: http://127.0.0.1:8085
+        # LibreHardwareMonitor `Fan #N` = `Control #N` on this board. Only #6
+        # answers on this machine (NCT6798D: #1..#7 exist, the rest read 0 RPM
+        # or ignore the write). Find yours with
+        #   fan-daemon/lhm-control.ps1 -Probe
+        fanChannel: 6
+        # A floor is kept well above zero because the channel under Fan #6 also
+        # cools the CPU on this box; a GPU curve must never drop it that far.
+        fanMin: 40
+        # `auto` leaves the firmware in charge until the panel applies a curve.
+        fanMode: auto
+        fanCurve: '40:20,50:30,60:45,70:75,80:100'

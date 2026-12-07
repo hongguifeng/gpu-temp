@@ -5,6 +5,10 @@
  * Clicking opens a portal panel (rendered into document.body, anchored above
  * the pill) that lists every card; being a portal it is never clipped or
  * squeezed by the dock. Polls the Host half's read-only snapshot route.
+ *
+ * The fan curve editor is Linux-only: the Host half reports PWM control as
+ * unavailable elsewhere, and this half then shows the driver's read-only fan
+ * reading with the reason instead of controls that could not work.
  */
 
 window.__ModuleLoader__.load({
@@ -39,7 +43,7 @@ window.__ModuleLoader__.load({
       power: 'power',
       link: 'link',
       none: 'No GPU',
-      error: 'nvidia-smi failed',
+      error: 'GPU status unavailable',
       cards: '{n} GPU',
       cards_plural: '{n} GPUs',
       updated: 'Updated',
@@ -59,9 +63,34 @@ window.__ModuleLoader__.load({
       curvePlaceholder: '40:20,50:30,60:45,70:75,80:100',
       curveBad: 'Bad curve',
       curveOk: 'Curve applied',
-      noFan: 'No fan channel',
+      noFan: 'No fan reading',
+      gpuFan: 'GPU fan',
       autoMode: 'Default',
       autoOk: 'BIOS control restored',
+      'fanNote.platform': 'PWM fan control needs a fan backend; showing the driver reading.',
+      'fanNote.no-hwmon': 'No supported Super I/O channel; showing the driver reading.',
+      'fanNote.no-daemon': 'gpu-fan-control daemon is not running, so curves cannot be applied.',
+      'fanNote.no-lhm': 'Start LibreHardwareMonitor with Options → Web Server enabled, then reopen this panel.',
+      'fanNote.degraded': 'The GPU reading failed, so the channel was handed back to the firmware.',
+      'error.pending': 'reading…',
+      'error.unreachable': 'plugin offline',
+      'error.no-smi': 'nvidia-smi not found',
+      'error.exec': 'nvidia-smi failed',
+      'error.timeout': 'nvidia-smi timed out',
+      'error.no-gpu': 'No GPU',
+      'error.parse': 'unreadable nvidia-smi output',
+      'error.internal': 'internal error',
+      'error.unsupported': 'no fan backend',
+      'error.no-daemon': 'fan daemon not running',
+      'error.daemon-timeout': 'fan daemon timed out',
+      'error.bad-reply': 'bad reply from fan daemon',
+      'error.socket': 'fan daemon socket error',
+      'error.closed': 'fan daemon closed the connection',
+      'error.daemon-rejected': 'fan daemon refused the value',
+      'error.no-lhm': 'LibreHardwareMonitor not reachable',
+      'error.lhm-refused': 'LibreHardwareMonitor refused the change',
+      'error.bad-curve': 'Bad curve',
+      'error.bad-mode': 'Unknown mode',
     };
 
     const zh = {
@@ -72,7 +101,7 @@ window.__ModuleLoader__.load({
       power: '功耗',
       link: '链路',
       none: '无 GPU',
-      error: 'nvidia-smi 失败',
+      error: 'GPU 状态不可用',
       cards: '{n} 张卡',
       cards_plural: '{n} 张卡',
       updated: '更新于',
@@ -92,9 +121,34 @@ window.__ModuleLoader__.load({
       curvePlaceholder: '40:20,50:30,60:45,70:75,80:100',
       curveBad: '曲线格式不对',
       curveOk: '曲线已应用',
-      noFan: '未检测到风扇通道',
+      noFan: '无风扇读数',
+      gpuFan: '显卡风扇',
       autoMode: '默认',
       autoOk: '已恢复 BIOS 控制',
+      'fanNote.platform': '没有可用的风扇后端，这里只显示显卡风扇读数。',
+      'fanNote.no-hwmon': '未找到支持的 Super I/O 通道，这里只显示显卡风扇读数。',
+      'fanNote.no-daemon': 'gpu-fan-control 守护进程未运行，无法下发曲线。',
+      'fanNote.no-lhm': '请启动 LibreHardwareMonitor 并在「选项 → Web Server」里打开监听，再重新打开本面板。',
+      'fanNote.degraded': 'GPU 读数失败，已把通道交还固件控制。',
+      'error.pending': '读取中…',
+      'error.unreachable': '插件未连接',
+      'error.no-smi': '找不到 nvidia-smi',
+      'error.exec': 'nvidia-smi 执行失败',
+      'error.timeout': 'nvidia-smi 超时',
+      'error.no-gpu': '无 GPU',
+      'error.parse': 'nvidia-smi 输出无法解析',
+      'error.internal': '内部错误',
+      'error.unsupported': '没有可用的风扇后端',
+      'error.no-daemon': '风扇守护进程未运行',
+      'error.daemon-timeout': '风扇守护进程超时',
+      'error.bad-reply': '风扇守护进程返回异常',
+      'error.socket': '风扇守护进程 socket 错误',
+      'error.closed': '风扇守护进程断开了连接',
+      'error.daemon-rejected': '风扇守护进程拒绝了这个值',
+      'error.no-lhm': '连不上 LibreHardwareMonitor',
+      'error.lhm-refused': 'LibreHardwareMonitor 拒绝了这次修改',
+      'error.bad-curve': '曲线格式不对',
+      'error.bad-mode': '未知模式',
     };
 
     const CSS = `
@@ -163,6 +217,7 @@ window.__ModuleLoader__.load({
 .gt-msg{font-size:11px}
 .gt-msg.is-ok{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-state-warn-primary))}
 .gt-msg.is-err{color:var(--dsw-alias-state-error-primary)}
+.gt-note{color:var(--dsw-alias-label-tertiary)}
 `;
 
     /**
@@ -316,6 +371,28 @@ window.__ModuleLoader__.load({
         if (typeof curve === 'string' && curve !== '') setFanDraft(curve);
       }, [open]);
 
+      /**
+       * Turn a fan route answer into the one-line status the panel shows.
+       * @param reply - Parsed JSON from `/gpu-temp/fan`, or null on a network failure.
+       * @param okKey - Locale key announcing success.
+       * @param networkError - Detail kept when the request itself failed.
+       */
+      const fanReplyMessage = React.useCallback(
+        (reply, okKey, networkError) => {
+          if (reply !== null && reply.ok === true) return { ok: true, text: translate(okKey) };
+          if (reply !== null && typeof reply.code === 'string') {
+            return {
+              ok: false,
+              text: translate(`error.${reply.code}`),
+              detail: typeof reply.error === 'string' ? reply.error : undefined,
+            };
+          }
+          if (reply !== null && typeof reply.error === 'string') return { ok: false, text: reply.error };
+          return { ok: false, text: networkError };
+        },
+        [translate],
+      );
+
       const applyCurve = React.useCallback(
         async (value) => {
           const curve = String(value ?? fanDraft).trim();
@@ -326,21 +403,20 @@ window.__ModuleLoader__.load({
               cache: 'no-store',
               headers: { accept: 'application/json' },
             });
-            const reply = await response.json();
-            if (reply.ok === true) {
+            const reply = await response.json().catch(() => null);
+            const message = fanReplyMessage(reply, 'curveOk', `HTTP ${response.status}`);
+            if (message.ok) {
               setFanDraft(curve);
-              setFanMsg({ ok: true, text: translate('curveOk') });
               void load(false);
-            } else {
-              setFanMsg({ ok: false, text: String(reply.error ?? translate('curveBad')) });
             }
+            setFanMsg(message);
           } catch (error) {
             setFanMsg({ ok: false, text: error instanceof Error ? error.message : String(error) });
           } finally {
             setFanBusy(false);
           }
         },
-        [fanDraft, load, translate],
+        [fanDraft, fanReplyMessage, load],
       );
 
       const setAuto = React.useCallback(async () => {
@@ -348,19 +424,16 @@ window.__ModuleLoader__.load({
         setFanMsg(null);
         try {
           const response = await fetch(`${FAN_URL}?mode=auto`, { cache: 'no-store', headers: { accept: 'application/json' } });
-          const reply = await response.json();
-          if (reply.ok === true) {
-            setFanMsg({ ok: true, text: translate('autoOk') });
-            void load(false);
-          } else {
-            setFanMsg({ ok: false, text: String(reply.error ?? translate('curveBad')) });
-          }
+          const reply = await response.json().catch(() => null);
+          const message = fanReplyMessage(reply, 'autoOk', `HTTP ${response.status}`);
+          if (message.ok) void load(false);
+          setFanMsg(message);
         } catch (error) {
           setFanMsg({ ok: false, text: error instanceof Error ? error.message : String(error) });
         } finally {
           setFanBusy(false);
         }
-      }, [load, translate]);
+      }, [fanReplyMessage, load]);
 
       const data = view.status === 'ready' ? view.data : undefined;
       const gpus = Array.isArray(data?.gpus) ? data.gpus : [];
@@ -371,11 +444,56 @@ window.__ModuleLoader__.load({
       const temp = hottest?.temp ?? null;
       const level = temp === null ? 'ok' : levelOf(temp);
 
+      // Failure copy is chosen by the Host's stable code, so an unavailable
+      // tool reads differently from a missing card and from a crashed plugin.
+      const errorCode = view.status === 'unreachable'
+        ? 'unreachable'
+        : data !== undefined && data.ok !== true
+          ? data.error?.code ?? 'pending'
+          : null;
+      const errorText = errorCode === null
+        ? null
+        : translate(`error.${errorCode}`);
+      // The first snapshot is a `pending` placeholder: it is not a failure yet,
+      // so it must not be painted in the error color.
+      const failing = errorCode !== null && errorCode !== 'pending';
+      const errorDetail = data?.error?.message;
+
       const label = temp === null
-        ? h('span', { className: 'gt-error' }, translate(view.status === 'unreachable' ? 'error' : 'none'))
+        ? h('span', { className: failing ? 'gt-error' : undefined }, errorText ?? translate('none'))
         : h('span', { className: `gt-v${level === 'ok' ? '' : ` is-${level}`}` }, `${Math.round(temp)}°C`);
 
       const fan = data?.fan ?? null;
+      // `supported` means the Host found a writable channel; `daemon` means it
+      // can actually apply a curve. The editor needs both.
+      const fanEditable = fan?.supported === true && fan?.daemon === true;
+      const fanReason = fan === null
+        ? null
+        : fan.supported === true
+          ? (fan.daemon === true ? null : 'no-daemon')
+          : fan.reason ?? 'platform';
+      let fanStateText;
+      if (fan === null) {
+        fanStateText = translate('noFan');
+      } else if (fan.supported === true) {
+        // A channel can have a duty without a tachometer reading, so each part
+        // is added only when the Host actually reported it. The channel name
+        // leads, so it is always visible which header a curve is driving.
+        const parts = [];
+        if (typeof fan.channelName === 'string') parts.push(fan.channelName);
+        if (typeof fan.rpm === 'number' && Number.isFinite(fan.rpm)) parts.push(`${Math.round(fan.rpm)} RPM`);
+        if (typeof fan.duty === 'number' && Number.isFinite(fan.duty)) parts.push(`${Math.round(fan.duty)}%`);
+        parts.push(fan.mode === 'auto' || !fan.manual ? translate('auto') : translate('manual'));
+        fanStateText = parts.join(' · ');
+      } else if (typeof fan.duty === 'number' && Number.isFinite(fan.duty)) {
+        fanStateText = `${translate('gpuFan')} ${Math.round(fan.duty)}%`;
+      } else {
+        fanStateText = translate('noFan');
+      }
+      const fanChannelTitle = typeof fan?.channelName === 'string'
+        ? `${fan.source === 'lhm' ? 'LibreHardwareMonitor' : 'hwmon'} · ${fan.channelName}`
+        : undefined;
+
       const fanSection = h(
         'div',
         { className: 'gt-fan' },
@@ -383,17 +501,13 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'gt-fan-head' },
           h('span', { className: 'gt-fan-title' }, translate('fan')),
-          h(
-            'span',
-            { className: 'gt-fan-state' },
-            fan === null
-              ? translate('noFan')
-              : `${quantity(fan.rpm, '')} RPM · ${quantity(fan.duty, '')}% · ${fan.mode === 'auto' || !fan.manual ? translate('auto') : translate('manual')}`,
-          ),
+          h('span', { className: 'gt-fan-state', title: fanChannelTitle }, fanStateText),
         ),
-        fan === null
+        fanReason === null
           ? null
-          : h(
+          : h('span', { className: 'gt-msg gt-note' }, translate(`fanNote.${fanReason}`)),
+        fanEditable
+          ? h(
               'div',
               { className: 'gt-fan-edit' },
               h('input', {
@@ -408,10 +522,10 @@ window.__ModuleLoader__.load({
                 { type: 'button', className: 'gt-btn is-primary', disabled: fanBusy, onClick: () => void applyCurve() },
                 translate(fanBusy ? 'applying' : 'apply'),
               ),
-            ),
-        fan === null
-          ? null
-          : h(
+            )
+          : null,
+        fanEditable
+          ? h(
               'div',
               { className: 'gt-presets' },
               h(
@@ -426,10 +540,15 @@ window.__ModuleLoader__.load({
                   translate(key),
                 ),
               ),
-            ),
+            )
+          : null,
         fanMsg === null
           ? null
-          : h('span', { className: `gt-msg ${fanMsg.ok ? 'is-ok' : 'is-err'}` }, fanMsg.text),
+          : h(
+              'span',
+              { className: `gt-msg ${fanMsg.ok ? 'is-ok' : 'is-err'}`, title: fanMsg.detail },
+              fanMsg.text,
+            ),
       );
 
       const panel = open
@@ -452,7 +571,15 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'gt-panel-sub' }, format(gpus.length === 1 ? 'cards' : 'cards_plural', { n: gpus.length })),
               ),
               gpus.length === 0
-                ? h('div', { className: 'gt-row-foot' }, h('span', { className: 'gt-error' }, translate('none')))
+                ? h(
+                    'div',
+                    { className: 'gt-row-foot' },
+                    h(
+                      'span',
+                      { className: failing ? 'gt-error' : undefined, title: errorDetail },
+                      errorText ?? translate('none'),
+                    ),
+                  )
                 : gpus.map((gpu) => {
                     const gpuLevel = gpu.temp === null || gpu.temp === undefined ? 'ok' : levelOf(gpu.temp);
                     const memory = memoryText(gpu.memUsed, gpu.memTotal);
@@ -511,6 +638,10 @@ window.__ModuleLoader__.load({
           )
         : null;
 
+      const tooltip = hottest === null
+        ? [errorText ?? translate('none'), errorDetail ?? '']
+        : [`GPU ${hottest.index} · ${hottest.name} · ${Math.round(temp)}°C`];
+
       return h(
         React.Fragment,
         null,
@@ -523,9 +654,7 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'gt-pill',
-            title: hottest
-              ? `GPU ${hottest.index} · ${hottest.name} · ${Math.round(temp)}°C`
-              : translate(view.status === 'unreachable' ? 'error' : 'none'),
+            title: tooltip.filter((line) => line !== '').join('\n'),
             onClick: () => setOpen((value) => !value),
             'aria-expanded': open,
             'aria-label': `${translate('aria')}. ${translate(open ? 'close' : 'open')}`,

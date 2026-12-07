@@ -1,1 +1,6 @@
-{ "name": "GPU", "temp": "temp", "clock": "SM", "power": "power", "link": "link", "none": "no GPU", "error": "nvidia-smi failed", "aria": "GPU temperature" }
+{
+  "meta": {
+    "title": "GPU temperature",
+    "description": "Shows the hottest NVIDIA card's temperature as a number in the composer dock; click it for die and memory temperature, VRAM use, SM clock, power and PCIe link of every card. Runs nvidia-smi locally every 5 seconds. Fan curve control works on both platforms: Linux through the gpu-fan-control daemon, Windows through LibreHardwareMonitor's web server (start LHM with Options → Web Server → Run, then pick the channel with fan-daemon/lhm-control.ps1). The plugin only takes a channel over after you apply a curve in the panel, and hands it back on 'Default', on unload, or when the GPU reading fails. Verify the channel before applying a GPU-driven curve to it: Control #1 is usually CPU_FAN."
+  }
+}

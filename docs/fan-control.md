@@ -3,6 +3,10 @@
 > - 时间：2026-11-21
 > - 内容：用 **GPU 温度**驱动主板 PWM 风扇的工具与服务
 > - 状态：**标准方法**；换主板只需重新确认 PWM 通道号
+> - 平台：**本文是 Linux 做法**（`nct6775` + 守护进程）。Windows 没有 sysfs，
+>   改为经 LibreHardwareMonitor 的 HTTP 接口写 PWM，曲线由插件自己算；
+>   见 [`../README.md`](../README.md#windows-上的主板风扇调速)，逻辑等价，
+>   曲线格式与面板完全一样。
 
 # GPU 温控风扇（主板 PWM）
 

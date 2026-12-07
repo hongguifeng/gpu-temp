@@ -1,1 +1,6 @@
-{ "name": "GPU", "temp": "温度", "clock": "SM", "power": "功耗", "link": "链路", "none": "无 GPU", "error": "nvidia-smi 失败", "aria": "GPU 温度" }
+{
+  "meta": {
+    "title": "GPU 温度",
+    "description": "在输入框下方的 dock 里显示最热那张 NVIDIA 显卡的温度数字；点开可看每张卡的核心温度、显存温度、显存占用、SM 时钟、功耗和 PCIe 链路。Host 端每 5 秒在本机跑一次 nvidia-smi。风扇曲线两个平台都能调：Linux 走 gpu-fan-control 守护进程，Windows 走 LibreHardwareMonitor 的 Web Server（先启动 LHM 并在「选项 → Web Server」里勾选 Run，再用 fan-daemon/lhm-control.ps1 确认通道）。插件只在你点「应用」或预设之后才接管通道，点「默认」、插件卸载、或 GPU 读数失败时都会交还。注意 Control #1 通常是 CPU_FAN：把跟着 GPU 温度的曲线套上去之前先确认通道。"
+  }
+}

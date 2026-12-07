@@ -1,8 +1,8 @@
 {
   "name": "@local/gpu-temp",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Shows NVIDIA GPU temperature (and clocks/power/link) in the Harness Web UI composer dock.",
+  "description": "Shows NVIDIA GPU temperature (and clocks/power/link) in the Harness Web UI composer dock, and drives a motherboard PWM fan curve from that temperature: through the gpu-fan-control daemon on Linux, or through LibreHardwareMonitor's web server on Windows.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -10,7 +10,17 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["README.md", "index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "files": [
+    "README.md",
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "fan-daemon",
+    "test"
+  ],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-conversation"] }
