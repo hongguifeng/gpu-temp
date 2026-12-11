@@ -13,9 +13,11 @@
         # or ignore the write). Find yours with
         #   fan-daemon/lhm-control.ps1 -Probe
         fanChannel: 6
-        # A floor is kept well above zero because the channel under Fan #6 also
-        # cools the CPU on this box; a GPU curve must never drop it that far.
-        fanMin: 40
-        # `auto` leaves the firmware in charge until the panel applies a curve.
-        fanMode: auto
-        fanCurve: '40:20,50:30,60:45,70:75,80:100'
+        # A floor is kept above the point where this fan stops: measured on this
+        # board, 10% -> 0 RPM, 20% -> ~3300, 100% -> ~6100. The channel also
+        # blows over the CPU, so the curve ramps early rather than sitting low.
+        fanMin: 20
+        # `manual` keeps the curve active across restarts. Pressing 默认 in the
+        # panel (or losing LibreHardwareMonitor) hands the channel back to BIOS.
+        fanMode: manual
+        fanCurve: '35:20,50:40,65:70,75:100'

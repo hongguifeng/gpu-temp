@@ -100,6 +100,16 @@ console.log('\n[2] LibreHardwareMonitor reachable');
   check('curve apply is accepted', applied.status === 200 && applied.body.ok === true, JSON.stringify(applied.body));
   check('new curve is enforced', mock.state.controls[0] === 100, JSON.stringify(mock.state.writes.at(-1)));
 
+  // Something else (the firmware, another tool) moving the duty must be noticed:
+  // lastDuty then describes a value the chip no longer has, and comparing the
+  // target against it would never trigger a rewrite.
+  mock.state.controls[0] = 67;
+  mock.state.writes.length = 0;
+  const retake = await app.state('?force=1');
+  console.log('  after external move ->', JSON.stringify({ duty: retake.fan?.duty, writes: mock.state.writes }));
+  check('external takeover is re-taken', mock.state.controls[0] === 100, String(mock.state.controls[0]));
+  check('re-taken duty is reported', retake.fan?.duty === 100, String(retake.fan?.duty));
+
   const bad = await app.fan('?curve=40:20&mode=manual');
   check('one-point curve is refused', bad.status === 400 && bad.body.code === 'bad-curve', JSON.stringify(bad.body));
 

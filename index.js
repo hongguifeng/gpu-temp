@@ -586,7 +586,12 @@ export function apply(ctx, config = {}) {
     const rpmReading = lhmFan === null ? { ok: false } : await lhmRead(lhmFan);
     if (fanMode === 'manual' && Number.isFinite(hottest?.temp)) {
       const target = dutyFor(hottest.temp, curve, fanFloor, 100);
-      if (lastDuty === null || Math.abs(target - lastDuty) >= fanHysteresis) {
+      // `drifted` catches a channel that was handed back while this plugin still
+      // considers itself in charge: the firmware (or another tool) moved the duty
+      // away from what we last wrote, so lastDuty no longer describes the chip
+      // and comparing the target against it would never trigger a rewrite.
+      const drifted = lastDuty !== null && Math.abs(duty - lastDuty) > 5;
+      if (lastDuty === null || drifted || Math.abs(target - lastDuty) >= fanHysteresis) {
         const written = await lhmWrite(lhmControl, target);
         if (written.ok) {
           duty = target;
